@@ -14,6 +14,16 @@ const Transacao = sequelize.define('Transacao', {
   motivo: { type: DataTypes.TEXT, allowNull: true },
   codigo_cupom: { type: DataTypes.STRING, allowNull: true, unique: true },
   cupom_utilizado: { type: DataTypes.BOOLEAN, defaultValue: false },
+  // Lab05 - 2.3 (State): ciclo de vida do resgate (null para ENVIO)
+  status: {
+    type: DataTypes.ENUM('SOLICITADO', 'AGUARDANDO_UTILIZACAO', 'CONFIRMADO', 'CANCELADO', 'EXPIRADO'),
+    allowNull: true
+  },
+  data_expiracao: { type: DataTypes.DATE, allowNull: true },
+  data_utilizacao: { type: DataTypes.DATE, allowNull: true },
+  // Lab05 - 2.4 (Factory Method): documento emitido (JSON) - cupom, comprovante ou voucher
+  tipo_documento: { type: DataTypes.STRING, allowNull: true },
+  documento: { type: DataTypes.TEXT, allowNull: true },
   id_aluno: { type: DataTypes.INTEGER, allowNull: false },
   id_professor: { type: DataTypes.INTEGER, allowNull: true },
   id_vantagem: { type: DataTypes.INTEGER, allowNull: true },

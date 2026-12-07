@@ -4,6 +4,7 @@ const AuthController = require('../controllers/AuthController');
 const ProfessorController = require('../controllers/ProfessorController');
 const AlunoPortalController = require('../controllers/AlunoPortalController');
 const VantagemController = require('../controllers/VantagemController');
+const ConfiguracaoController = require('../controllers/ConfiguracaoController');
 
 const router = Router();
 
@@ -17,6 +18,7 @@ const aluno = [autenticar, exigirPerfil('ALUNO')];
 router.get('/alunos/me', ...aluno, AlunoPortalController.meusDados);
 router.get('/alunos/me/extrato', ...aluno, AlunoPortalController.extrato);
 router.post('/alunos/me/resgates', ...aluno, AlunoPortalController.resgatar);
+router.post('/alunos/me/resgates/:id/cancelar', ...aluno, AlunoPortalController.cancelarResgate);
 
 // Professor (US05, US06)
 const prof = [autenticar, exigirPerfil('PROFESSOR')];
@@ -34,5 +36,12 @@ router.delete('/vantagens/:id', ...empresa, VantagemController.remover);
 router.get('/empresas/me/vantagens', ...empresa, VantagemController.minhas);
 router.get('/empresas/me/resgates', ...empresa, VantagemController.resgates);
 router.post('/empresas/me/validar-cupom', ...empresa, VantagemController.validarCupom);
+router.post('/empresas/me/resgates/:id/cancelar', ...empresa, VantagemController.cancelarResgate);
+
+// Lab05 - 2.1 Configurações globais (Singleton): leitura para autenticados, alteração só ADMIN
+const admin = [autenticar, exigirPerfil('ADMIN')];
+router.get('/configuracoes', autenticar, ConfiguracaoController.listar);
+router.put('/configuracoes', ...admin, ConfiguracaoController.atualizar);
+router.put('/configuracoes/:chave', ...admin, ConfiguracaoController.atualizar);
 
 module.exports = router;

@@ -17,7 +17,7 @@ const Usuario = sequelize.define('Usuario', {
     allowNull: false
   },
   tipo_perfil: {
-    type: DataTypes.ENUM('ALUNO', 'PROFESSOR', 'EMPRESA'),
+    type: DataTypes.ENUM('ALUNO', 'PROFESSOR', 'EMPRESA', 'ADMIN'),
     allowNull: false
   }
 }, {

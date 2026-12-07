@@ -41,6 +41,7 @@ class AuthController {
       const p = await Professor.findOne({ where });
       return p && { id: p.id_professor, nome: p.nome };
     }
+    if (usuario.tipo_perfil === 'ADMIN') return { id: usuario.id_usuario, nome: 'Administrador' };
     const e = await EmpresaParceira.findOne({ where });
     return e && { id: e.id_empresa, nome: e.nome };
   }

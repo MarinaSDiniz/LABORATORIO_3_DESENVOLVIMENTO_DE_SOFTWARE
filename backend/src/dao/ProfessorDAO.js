@@ -1,6 +1,9 @@
 const { Professor, Usuario, InstituicaoEnsino } = require('../models');
+const ConfiguracaoSistema = require('../config/ConfiguracaoSistema');
 
-const CREDITO_SEMESTRAL = 1000;
+// Lab05 - 2.1: valor vem do Singleton (antes era a constante fixa 1000)
+const creditoSemestral = () => ConfiguracaoSistema.getInstancia().obter('creditoSemestralProfessor');
+const CREDITO_SEMESTRAL = 1000; // apenas o valor padrão, mantido por compatibilidade
 
 function semestreAtual(data = new Date()) {
   return `${data.getFullYear()}-${data.getMonth() < 6 ? 1 : 2}`;
@@ -18,11 +21,11 @@ class ProfessorDAO {
     return professor;
   }
 
-  // Regra de negócio: a cada semestre o professor recebe 1.000 moedas, acumuláveis.
+  // Regra de negócio: a cada semestre o professor recebe N moedas (configurável), acumuláveis.
   async garantirCreditoSemestral(professor, transaction) {
     const atual = semestreAtual();
     if (professor.semestre_ultimo_credito !== atual) {
-      professor.saldo_moedas += CREDITO_SEMESTRAL;
+      professor.saldo_moedas += creditoSemestral();
       professor.semestre_ultimo_credito = atual;
       await professor.save({ transaction });
     }

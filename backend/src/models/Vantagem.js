@@ -9,6 +9,10 @@ const Vantagem = sequelize.define('Vantagem', {
   foto: { type: DataTypes.TEXT, allowNull: false }, // URL ou imagem em Data URL (base64)
   custo_moedas: { type: DataTypes.INTEGER, allowNull: false, validate: { min: 1 } },
   ativa: { type: DataTypes.BOOLEAN, defaultValue: true },
+  // Lab05 - 2.4: a categoria define qual documento a fábrica emite no resgate
+  categoria: { type: DataTypes.ENUM('RESTAURANTE', 'MENSALIDADE', 'PRODUTO'), allowNull: false, defaultValue: 'PRODUTO' },
+  percentual_desconto: { type: DataTypes.INTEGER, allowNull: true }, // RESTAURANTE (limitado pela configuração)
+  valor_beneficio: { type: DataTypes.FLOAT, allowNull: true },       // RESTAURANTE (valor fixo) ou MENSALIDADE (R$)
   id_empresa: { type: DataTypes.INTEGER, allowNull: false }
 }, {
   tableName: 'vantagens',

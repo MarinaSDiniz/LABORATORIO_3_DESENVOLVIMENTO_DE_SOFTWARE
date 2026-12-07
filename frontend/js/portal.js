@@ -138,9 +138,10 @@ $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') fech
 const MENUS = {
   ALUNO: [['inicio', '🏠 Início'], ['vantagens', '🎁 Vantagens'], ['extrato', '📜 Extrato'], ['emails', '📧 E-mails']],
   PROFESSOR: [['enviar', '<img src="img/coin.png" class="coin-icon" alt=""> Enviar moedas'], ['extrato', '📜 Extrato'], ['emails', '📧 E-mails']],
-  EMPRESA: [['minhas', '🎁 Minhas vantagens'], ['resgates', '🎟️ Resgates'], ['emails', '📧 E-mails']]
+  EMPRESA: [['minhas', '🎁 Minhas vantagens'], ['resgates', '🎟️ Resgates'], ['emails', '📧 E-mails']],
+  ADMIN: [['configuracoes', '⚙️ Configurações']]
 };
-const ROTULO = { ALUNO: 'ALUNO', PROFESSOR: 'PROFESSOR', EMPRESA: 'EMPRESA PARCEIRA' };
+const ROTULO = { ALUNO: 'ALUNO', PROFESSOR: 'PROFESSOR', EMPRESA: 'EMPRESA PARCEIRA', ADMIN: 'ADMINISTRADOR' };
 
 async function iniciarApp() {
   const s = sessao.dados;
@@ -342,6 +343,36 @@ const VIEWS = {
           const r = await api('/empresas/me/validar-cupom', { method: 'POST', body: { codigo: $('#cupom-codigo').value } });
           toast(r.message);
           navegar('resgates');
+        });
+      });
+    }
+  },
+  ADMIN: {
+    async configuracoes(el) {
+      const lista = await api('/configuracoes');
+      el.innerHTML = `
+        <div class="card form-card">
+          <h3>⚙️ Configurações globais do sistema (Singleton)</h3>
+          <p style="opacity:.8;margin-bottom:16px">Alterações refletem imediatamente em todos os módulos do sistema.</p>
+          <form id="form-configs" class="form-card" style="padding:0;background:none;border:none;box-shadow:none">
+            ${lista.map(c => `
+              <label>${esc(c.descricao)} <small style="opacity:.6">(${esc(c.chave)} · ${c.min} a ${c.max})</small>
+                <input type="number" name="${esc(c.chave)}" min="${c.min}" max="${c.max}" step="1" required value="${c.valor}">
+              </label>`).join('')}
+            <div style="display:flex;gap:12px;align-items:center;margin-top:8px">
+              <button class="btn btn-primary" id="btn-salvar-configs" type="submit">Salvar configurações</button>
+              <a href="admin.html" class="btn" style="text-decoration:none">Abrir painel CRUD</a>
+            </div>
+          </form>
+        </div>`;
+      $('#form-configs').addEventListener('submit', (e) => {
+        e.preventDefault();
+        comBotao($('#btn-salvar-configs'), async () => {
+          const body = {};
+          new FormData(e.target).forEach((v, k) => { body[k] = Number(v); });
+          const r = await api('/configuracoes', { method: 'PUT', body });
+          toast(r.message || 'Configurações salvas!');
+          navegar('configuracoes');
         });
       });
     }

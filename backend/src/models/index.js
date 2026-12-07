@@ -7,6 +7,7 @@ const Professor = require('./Professor');
 const Vantagem = require('./Vantagem');
 const Transacao = require('./Transacao');
 const Notificacao = require('./Notificacao');
+const Configuracao = require('./Configuracao');
 
 module.exports = {
   sequelize,
@@ -17,5 +18,6 @@ module.exports = {
   Professor,
   Vantagem,
   Transacao,
-  Notificacao
+  Notificacao,
+  Configuracao
 };

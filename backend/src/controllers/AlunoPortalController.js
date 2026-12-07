@@ -35,19 +35,12 @@ class AlunoPortalController {
       const id_vantagem = parseInt(req.body.id_vantagem, 10);
       if (!id_vantagem) return res.status(400).json({ error: 'Informe a vantagem.' });
 
-      const { transacao, aluno, vantagem } = await TransacaoDAO.resgatarVantagem(req.auth.id_entidade, id_vantagem);
+      const { transacao, aluno, vantagem, documento } = await TransacaoDAO.resgatarVantagem(req.auth.id_entidade, id_vantagem);
       const codigo = transacao.codigo_cupom;
 
-      // US04 - e-mail ao aluno com o cupom
-      await enviarEmail({
-        para: aluno.email,
-        id_usuario: aluno.id_usuario,
-        assunto: `Seu cupom: ${vantagem.nome}`,
-        html: `<p>Olá, <b>${aluno.nome}</b>!</p>
-               <p>Você resgatou <b>${vantagem.nome}</b> da empresa <b>${vantagem.empresa.nome}</b> por ${vantagem.custo_moedas} moedas.</p>
-               <p>Apresente o código abaixo na empresa parceira:</p>
-               <h2 style="letter-spacing:3px">${codigo}</h2>`
-      });
+      // US04 - e-mail ao aluno com o documento gerado pela fábrica (cupom, comprovante ou voucher)
+      const email = documento.paraEmail();
+      await enviarEmail({ para: aluno.email, id_usuario: aluno.id_usuario, assunto: email.assunto, html: email.html });
 
       // US08 - e-mail ao parceiro com o mesmo código para conferência
       await enviarEmail({
@@ -59,8 +52,21 @@ class AlunoPortalController {
                <h2 style="letter-spacing:3px">${codigo}</h2>`
       });
 
-      return res.status(201).json({ message: 'Vantagem resgatada! O cupom foi enviado para seu e-mail.', codigo_cupom: codigo, saldo: aluno.saldo_moedas });
+      return res.status(201).json({
+        message: `Vantagem resgatada! ${documento.titulo()} enviado para seu e-mail.`,
+        codigo_cupom: codigo, status: transacao.status, documento: documento.paraJSON(), saldo: aluno.saldo_moedas
+      });
     } catch (e) { return tratarErro(res, e, 'Erro ao resgatar vantagem.'); }
+  }
+
+  // Lab05 - 2.3: aluno cancela um resgate ainda não utilizado (State decide se pode)
+  async cancelarResgate(req, res) {
+    try {
+      const { transacao, resgate } = await TransacaoDAO.cancelarResgate(
+        parseInt(req.params.id, 10), { id_aluno: req.auth.id_entidade }, 'cancelado pelo aluno');
+      for (const n of resgate.notificacoes) await enviarEmail(n);
+      return res.json({ message: 'Resgate cancelado e moedas devolvidas.', status: transacao.status });
+    } catch (e) { return tratarErro(res, e, 'Erro ao cancelar resgate.'); }
   }
 
   // Caixa de e-mails do usuário logado (qualquer perfil)

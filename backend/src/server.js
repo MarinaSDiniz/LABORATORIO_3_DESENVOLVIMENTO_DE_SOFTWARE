@@ -1,8 +1,11 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const { sequelize, InstituicaoEnsino, Professor } = require('./models');
+const { sequelize, InstituicaoEnsino, Professor, Usuario } = require('./models');
 const ProfessorDAO = require('./dao/ProfessorDAO');
+const TransacaoDAO = require('./dao/TransacaoDAO');
+const ConfiguracaoSistema = require('./config/ConfiguracaoSistema');
+const { enviarEmail } = require('./services/EmailService');
 const alunoRoutes = require('./routes/alunoRoutes');
 const empresaRoutes = require('./routes/empresaRoutes');
 const portalRoutes = require('./routes/portalRoutes');
@@ -41,8 +44,17 @@ app.get('/api/status', (req, res) => {
 // Inicialização e sincronização do Banco de Dados
 async function startServer() {
   try {
-    // Sincroniza tabelas do ORM
-    await sequelize.sync(process.env.NODE_ENV === 'production' ? {} : { alter: true });
+    // Sincroniza tabelas do ORM (no SQLite, desabilita FK temporariamente durante alter)
+    if (sequelize.getDialect() === 'sqlite' && process.env.NODE_ENV !== 'production') {
+      await sequelize.query('PRAGMA foreign_keys = OFF');
+      try {
+        await sequelize.sync({ alter: true });
+      } finally {
+        await sequelize.query('PRAGMA foreign_keys = ON');
+      }
+    } else {
+      await sequelize.sync(process.env.NODE_ENV === 'production' ? {} : { alter: true });
+    }
     console.log('✅ Banco de dados sincronizado com sucesso via Sequelize ORM.');
 
     // Seed inicial de instituições de ensino se a tabela estiver vazia
@@ -71,6 +83,29 @@ async function startServer() {
       });
       console.log('🌱 Professores de exemplo inseridos (login = e-mail, senha 123456).');
     }
+
+    // Lab05 - 2.1: carrega a instância única de configurações (Singleton)
+    await ConfiguracaoSistema.getInstancia().carregar();
+    console.log('⚙️  Configurações globais carregadas.');
+
+    // Administrador (altera as configurações): login admin@moeda.com / admin123
+    if (!(await Usuario.findOne({ where: { tipo_perfil: 'ADMIN' } }))) {
+      await Usuario.create({ login: 'admin@moeda.com', senha: 'admin123', tipo_perfil: 'ADMIN' });
+      console.log('🌱 Administrador criado (admin@moeda.com / admin123).');
+    }
+
+    // Lab05 - 2.3: resgates antigos ganham status; rotina de expiração periódica (State)
+    const migrados = await TransacaoDAO.migrarResgatesLegados();
+    if (migrados) console.log(`🔄 ${migrados} resgate(s) antigo(s) migrado(s) para o ciclo de vida.`);
+    const rodarExpiracao = async () => {
+      try {
+        const notificacoes = await TransacaoDAO.expirarVencidos();
+        for (const n of notificacoes) await enviarEmail(n);
+        if (notificacoes.length) console.log(`⌛ ${notificacoes.length} cupom(ns) expirado(s).`);
+      } catch (err) { console.error('Erro na rotina de expiração:', err.message); }
+    };
+    await rodarExpiracao();
+    setInterval(rodarExpiracao, 60 * 60 * 1000).unref();
 
     app.listen(PORT, () => {
       console.log(`🚀 Servidor rodando em http://localhost:${PORT}`);
