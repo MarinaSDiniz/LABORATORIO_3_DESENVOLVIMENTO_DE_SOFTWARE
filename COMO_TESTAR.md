@@ -45,6 +45,12 @@ Os professores são pré-cadastrados pela instituição (não há cadastro de pr
 | Carlos Lima | `carlos.lima@prof.com` | `123456` | Ciência da Computação | PUC Minas - Coração Eucarístico |
 | Beatriz Rocha | `beatriz.rocha@prof.com` | `123456` | Sistemas de Informação | UFMG |
 
+| Administrador | E-mail (login) | Senha | 
+|---|---|---|
+| Admin | `admin@moeda.com` | `admin123` |
+
+o perfil ADMIN possui uma tela de configurações (onde você pode consultar e editar todos os parâmetros do Singleton direto na interface) e um atalho para o painel CRUD (admin.html)
+
 Cada professor recebe automaticamente **1.000 moedas por semestre** (acumuláveis).
 
 Alunos e empresas parceiras são criados pelas abas **"Sou aluno"** e **"Sou empresa"** na tela inicial.
