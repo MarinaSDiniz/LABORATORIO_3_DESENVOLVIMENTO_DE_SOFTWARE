@@ -133,6 +133,130 @@ Essa organização promove a separação de responsabilidades e reduz o acoplame
 
 ---
 
+## 🧩 Release 3 – Padrões de Projeto (Lab05S01)
+
+O enunciado pede **duas** funcionalidades. Para ter uma margem de segurança, o grupo escolheu **três**. Elas se complementam e formam um único fluxo: a configuração define o prazo dos cupons, a fábrica cria o cupom e o resgate controla o ciclo de vida desse cupom.
+
+| # | Funcionalidade (enunciado) | Padrão GoF | Padrões GRASP de apoio |
+|---|---|---|---|
+| 1 | 2.1 Gerenciamento centralizado das configurações | **Singleton** (criacional) | Information Expert, Low Coupling, Protected Variations |
+| 2 | 2.3 Controle do ciclo de vida dos resgates | **State** (comportamental) | Polymorphism, High Cohesion, Controller |
+| 3 | 2.4 Emissão de cupons e comprovantes de resgate | **Factory Method** (criacional) | Creator, Polymorphism, Pure Fabrication |
+
+```mermaid
+flowchart LR
+  CFG["ConfiguracaoSistema (Singleton)"] -- validadeCupomDias --> FAB["DocumentoFactory (Factory Method)"]
+  CFG -- creditoSemestralProfessor --> PDAO[ProfessorDAO]
+  RES["Resgate (State)"] -- emitirCupom() --> FAB
+  FAB -- DocumentoResgate --> RES
+  RES -- notificações --> MAIL[EmailService]
+```
+
+As fontes PlantUML ficam em [`Artefatos/Lab05 - Padroes de Projeto/fontes`](<Artefatos/Lab05 - Padroes de Projeto/fontes>). Para regenerar os PNGs: `java -jar plantuml.jar -tpng -charset UTF-8 -o .. *.puml`.
+
+### 1. Gerenciamento centralizado das configurações → Singleton
+
+**Problema identificado.** Hoje os parâmetros de negócio estão fixos no código e espalhados pelo projeto. Por exemplo, `CREDITO_SEMESTRAL = 1000` fica em `ProfessorDAO.js`, e o prazo do cupom não existe. Se cada módulo criasse seu próprio objeto de configuração, um módulo poderia usar 1.000 moedas enquanto outro já usaria um valor novo, o que gera inconsistência.
+
+**Responsabilidades.**
+- `ConfiguracaoSistema`: ser o único ponto de acesso aos parâmetros `creditoSemestralProfessor`, `validadeCupomDias`, `percentualMaximoBeneficio` e `valorMinimoEnvio`. Também carrega os valores do banco, mantém um cache em memória, valida e persiste as alterações.
+- `ConfiguracaoController`: expor `GET/PUT /api/configuracoes` e garantir que só o perfil **ADMIN** possa fazer alterações (middleware `auth`).
+- Módulos consumidores (`ProfessorDAO`, `TransacaoDAO`, `DocumentoFactory`): apenas **leem** os valores com `ConfiguracaoSistema.getInstancia().obter(chave)`.
+
+**Justificativa do padrão.** O desafio do enunciado é *"garantir que diferentes módulos compartilhem uma única instância"*, que é exatamente a intenção do **Singleton**: garantir que uma classe tenha uma única instância e oferecer um ponto global de acesso a ela. Alternativas descartadas:
+- Variáveis globais ou constantes em vários arquivos: não permitem atualização em tempo de execução nem validação.
+- Ler o banco a cada uso: funciona, mas multiplica as consultas e não resolve o acesso centralizado.
+
+No Node.js, o cache de módulos do `require` facilita a implementação: exportar uma única instância ou usar `getInstancia()` com inicialização preguiçosa (*lazy*). Do lado GRASP, a classe é a **Information Expert** sobre os parâmetros. Ela gera **Low Coupling**, porque os módulos dependem de uma interface `obter/atualizar` e não do banco, e aplica **Protected Variations**, já que mudar a origem dos valores (`.env`, banco, serviço externo) não afeta os consumidores.
+
+**Integração com a arquitetura existente.** A classe fica em uma nova pasta `backend/src/config/ConfiguracaoSistema.js`, ao lado de `database.js`, que já é uma instância única do Sequelize. Os valores são persistidos em uma nova tabela `configuracoes (chave, valor)` acessada por um `ConfiguracaoDAO`, o que mantém o padrão DAO. Mudanças necessárias:
+- `ProfessorDAO.garantirCreditoSemestral` troca a constante pelo valor da configuração.
+- `TransacaoDAO` passa a usar a configuração para validar o envio mínimo.
+- A rota de configurações entra em `server.js` e a tela em `admin.html`.
+
+**Diagrama de Estados – `ConfiguracaoSistema`**
+
+![DE01](<Artefatos/Lab05 - Padroes de Projeto/DE01_Configuracao_do_sistema.png>)
+
+**Diagrama de Visão Geral – gerenciar configurações**
+
+![VG01](<Artefatos/Lab05 - Padroes de Projeto/VG01_Gerenciar_configuracoes.png>)
+
+### 2. Controle do ciclo de vida dos resgates → State
+
+**Problema identificado.** Hoje o resgate é só uma `Transacao` do tipo `RESGATE` com o booleano `cupom_utilizado`. Não há como representar os estados cancelado ou expirado. Se esses estados fossem adicionados com `if/switch` sobre um campo `status`, cada operação (`confirmar`, `cancelar`, `expirar`, `emitirCupom`) teria de repetir as mesmas condições, e uma transição proibida, como Confirmado → Solicitado, poderia passar sem ser notada.
+
+**Responsabilidades.**
+- `Resgate` (contexto): guarda o estado atual (persistido na coluna `status`) e **delega** cada operação a ele.
+- `EstadoResgate` (classe base abstrata): define `emitirCupom()`, `confirmar()`, `cancelar()` e `expirar()`. Por padrão, cada um lança `TransicaoInvalidaError`.
+- Estados concretos `EstadoSolicitado`, `EstadoAguardandoUtilizacao`, `EstadoConfirmado`, `EstadoCancelado` e `EstadoExpirado`: cada um sobrescreve **apenas** as transições que permite e executa as ações dessa transição. Exemplos: estornar moedas no cancelamento, definir `dataExpiracao` e notificar por e-mail.
+- `VantagemController` / `AlunoPortalController`: recebem as requisições e chamam o contexto (GRASP **Controller**).
+
+**Justificativa do padrão.** O enunciado pergunta *"como organizar os comportamentos e as regras de transição sem concentrar diversas condições em estruturas condicionais extensas"*. O **State** permite que o objeto mude de comportamento quando seu estado interno muda. Cada estado vira uma classe, então:
+- As regras ficam coesas (**High Cohesion**) e localizadas: tudo o que pode acontecer em "Aguardando utilização" está em uma única classe.
+- As transições inválidas são bloqueadas por padrão: um estado final não sobrescreve nada, então Confirmado → Solicitado é impossível.
+- Um novo estado, como "Em análise", entra como uma nova classe, sem mexer nas outras (aberto/fechado). Esse é o GRASP **Polymorphism**: a variação por tipo fica em classes polimórficas, não em condicionais.
+
+O **Strategy** foi descartado porque as estratégias não conhecem umas às outras nem trocam o próprio contexto. Aqui, é o próprio estado que decide qual será o próximo.
+
+**Integração com a arquitetura existente.**
+- O modelo `Transacao` ganha `status` (ENUM dos 5 estados) e `data_expiracao`. O campo `cupom_utilizado` passa a ser derivado de `status = CONFIRMADO`, o que mantém o histórico existente.
+- `TransacaoDAO.validarCupom` passa a chamar `resgate.confirmar()`.
+- Novas rotas `POST /resgates/:id/cancelar` e uma rotina periódica (`setInterval` no `server.js`) que chama `expirar()`.
+- As transições rodam dentro de `sequelize.transaction`, como já é feito no envio de moedas.
+- O `EmailService` é reutilizado nas notificações.
+
+**Diagrama de Estados – `Resgate`**
+
+![DE02](<Artefatos/Lab05 - Padroes de Projeto/DE02_Ciclo_de_vida_do_resgate.png>)
+
+**Diagrama de Visão Geral – controlar ciclo de vida do resgate**
+
+![VG02](<Artefatos/Lab05 - Padroes de Projeto/VG02_Controlar_ciclo_de_vida_do_resgate.png>)
+
+### 3. Emissão de cupons e comprovantes → Factory Method
+
+**Problema identificado.** Hoje o cupom é apenas uma string gerada por `gerarCodigoCupom()` dentro do `TransacaoDAO`, e o HTML do e-mail é montado no `AlunoPortalController`. O enunciado pede documentos diferentes por categoria:
+- **cupom de restaurante**: desconto e estabelecimento;
+- **comprovante de mensalidade**: valor e identificação do aluno;
+- **voucher de produto**: produto e instruções de retirada.
+
+Colocar essa lógica em um único método com `if (categoria === ...)` concentraria toda a criação em uma só classe.
+
+**Responsabilidades.**
+- `DocumentoResgate` (abstrata): contém as operações **comuns**, como `gerarCodigo()`, identificação do resgate e do aluno, definição da validade e `paraEmail()`. Também declara o gancho `preencher()`, que cada tipo concreto implementa.
+- Produtos concretos: `CupomRestaurante`, `ComprovanteMensalidade` e `VoucherProduto`.
+- `CriadorDocumento` (abstrata): declara o **factory method** `criarDocumento()` e implementa `emitir(resgate)`, que usa esse método.
+- Criadores concretos: `CriadorCupomRestaurante`, `CriadorComprovanteMensalidade` e `CriadorVoucherProduto`.
+- `DocumentoFactory`: um registro `categoria → criador` que identifica o tipo da vantagem e devolve o criador adequado, sem usar `switch`.
+
+**Justificativa do padrão.** O desafio é *"criar diferentes tipos de cupons sem concentrar toda a lógica de instanciação em uma única classe"*. O **Factory Method** define uma interface para criar um objeto e deixa as subclasses decidirem qual classe concreta instanciar. Com isso:
+- O código cliente (o estado `Solicitado`) depende só das abstrações `CriadorDocumento` e `DocumentoResgate`.
+- Uma nova categoria, como "Curso", exige apenas um novo produto e um novo criador registrados no mapa.
+- O algoritmo comum de emissão (gerar código → preencher → validar → enviar) fica em um só lugar.
+
+O **Abstract Factory** foi descartado porque não há *famílias* de objetos relacionados, só um produto por categoria. A **Simple Factory** com `switch` também foi descartada porque é justamente a condicional extensa que o enunciado quer evitar. No GRASP:
+- **Creator**: o criador concreto tem os dados para inicializar o documento.
+- **Polymorphism**: cada documento sabe se preencher.
+- **Pure Fabrication**: `DocumentoFactory` não representa um conceito do domínio, mas reduz o acoplamento.
+
+**Integração com a arquitetura existente.**
+- A entidade `Vantagem` ganha o atributo `categoria` (`RESTAURANTE`, `MENSALIDADE`, `PRODUTO`), escolhido no cadastro feito pela empresa (US07).
+- As classes ficam em `backend/src/services/documentos/`.
+- `gerarCodigoCupom()` sai do `TransacaoDAO` e vai para `DocumentoResgate.gerarCodigo()`.
+- O `AlunoPortalController` deixa de montar o HTML e usa `documento.paraEmail()` com o `EmailService` existente.
+- A validade vem do Singleton (`validadeCupomDias`), e a emissão é disparada pelo `EstadoSolicitado.emitirCupom()` da funcionalidade 2.
+
+**Diagrama de Estados – `DocumentoResgate`**
+
+![DE03](<Artefatos/Lab05 - Padroes de Projeto/DE03_Documento_de_resgate.png>)
+
+**Diagrama de Visão Geral – emitir cupons e comprovantes**
+
+![VG03](<Artefatos/Lab05 - Padroes de Projeto/VG03_Emitir_cupons_e_comprovantes.png>)
+
+---
+
 ## 📝 Histórias de Usuário (User Stories)
 
 As histórias de usuário foram extraídas com base nos requisitos do sistema e separadas pelo tipo de ator.
