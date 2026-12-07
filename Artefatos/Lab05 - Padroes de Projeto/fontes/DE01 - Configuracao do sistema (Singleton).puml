@@ -1,0 +1,40 @@
+@startuml DE01_Configuracao_do_sistema
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam StateBackgroundColor #FFFDE7
+skinparam StateBorderColor #333333
+skinparam ArrowColor #333333
+title Diagrama de Estados - ConfiguracaoSistema (Singleton)
+
+[*] --> NaoInstanciada
+NaoInstanciada --> Carregando : getInstancia() [instancia == null]
+note on link
+  primeira chamada de qualquer módulo
+  (ProfessorDAO, TransacaoDAO, Factory...)
+end note
+
+Carregando : entry / ler tabela "configuracoes"
+Carregando : entry / aplicar valores padrão ausentes
+Carregando --> Ativa : valores carregados
+Carregando --> Ativa : falha de leitura / usar valores padrão
+
+Ativa : creditoSemestralProfessor = 1000
+Ativa : validadeCupomDias = 30
+Ativa : percentualMaximoBeneficio = 50
+Ativa : valorMinimoEnvio = 1
+Ativa --> Ativa : getInstancia() [instancia != null] / retorna a mesma instância
+Ativa --> Ativa : obter(chave) / devolve valor
+
+Ativa --> EmAtualizacao : atualizar(chave, valor) [usuário é ADMIN]
+Ativa --> Ativa : atualizar(chave, valor) [usuário não é ADMIN] / erro 403
+
+EmAtualizacao : do / validar tipo e faixa do valor
+EmAtualizacao --> Persistindo : [valor válido]
+EmAtualizacao --> Ativa : [valor inválido] / erro 400, mantém valor anterior
+
+Persistindo : do / salvar no banco (transação)
+Persistindo --> Ativa : sucesso / atualizar cache em memória
+Persistindo --> Ativa : falha / rollback, mantém valor anterior
+
+Ativa --> [*] : servidor encerrado
+@enduml

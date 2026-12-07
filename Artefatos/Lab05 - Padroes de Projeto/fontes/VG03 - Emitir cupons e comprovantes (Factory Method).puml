@@ -1,0 +1,50 @@
+@startuml VG03_Emitir_cupons_e_comprovantes
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #333333
+skinparam ArrowColor #333333
+title Diagrama de Visão Geral - Emissão de cupons e comprovantes de resgate
+
+|Resgate (EstadoSolicitado)|
+start
+:emitirCupom();
+|DocumentoFactory|
+:para(vantagem.categoria);
+note right
+  registro categoria -> criador:
+  RESTAURANTE -> CriadorCupomRestaurante
+  MENSALIDADE -> CriadorComprovanteMensalidade
+  PRODUTO     -> CriadorVoucherProduto
+end note
+if (categoria registrada?) then (não)
+  :Lançar CategoriaDesconhecidaError;
+  |Resgate (EstadoSolicitado)|
+  :cancelar() e estornar moedas;
+  stop
+else (sim)
+  |DocumentoFactory|
+endif
+|Criador concreto|
+:criarDocumento() (Factory Method);
+|DocumentoResgate|
+:gerarCodigo() (operação comum);
+:identificar resgate e aluno (operação comum);
+switch (tipo concreto?)
+case (CupomRestaurante)
+  :Incluir % ou valor do desconto\ne dados do estabelecimento;
+case (ComprovanteMensalidade)
+  :Incluir valor do benefício\ne identificação do aluno;
+case (VoucherProduto)
+  :Incluir produto e\ninstruções de retirada;
+endswitch
+note right: o switch é apenas ilustrativo:\nno código cada classe implementa\nseu próprio preencher(), sem if/else
+:definir validade\n(ConfiguracaoSistema.validadeCupomDias);
+|EmailService|
+:enviar(documento.paraEmail());
+|Aluno|
+:Receber documento por e-mail;
+|Resgate (EstadoSolicitado)|
+:estado = AguardandoUtilizacao;
+stop
+@enduml

@@ -1,0 +1,38 @@
+@startuml DE02_Ciclo_de_vida_do_resgate
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam StateBackgroundColor #FFFDE7
+skinparam StateBorderColor #333333
+skinparam ArrowColor #333333
+title Diagrama de Estados - Resgate (State)
+
+[*] --> Solicitado : aluno.resgatar(vantagem)\n[saldo >= custo e vantagem ativa]
+
+Solicitado : entry / debitar moedas do aluno
+Solicitado : entry / registrar transação RESGATE
+Solicitado --> AguardandoUtilizacao : emitirCupom()\n/ DocumentoFactory cria cupom,\nenvia e-mail ao aluno e à empresa
+Solicitado --> Cancelado : cancelar()\n[falha na emissão ou pedido do aluno]
+
+AguardandoUtilizacao : entry / dataExpiracao = hoje + validadeCupomDias
+AguardandoUtilizacao --> Confirmado : confirmar(codigo)\n[empresa dona da vantagem e dentro do prazo]
+AguardandoUtilizacao --> Cancelado : cancelar()\n[solicitado pelo aluno ou empresa]
+AguardandoUtilizacao --> Expirado : verificarExpiracao()\n[hoje > dataExpiracao]
+
+Cancelado : entry / estornar moedas ao aluno
+Cancelado : entry / notificar aluno por e-mail
+Expirado : entry / notificar aluno por e-mail
+Expirado : entry / cupom invalidado (sem estorno)
+Confirmado : entry / registrar data de utilização
+Confirmado : entry / notificar aluno
+
+Confirmado --> [*]
+Cancelado --> [*]
+Expirado --> [*]
+
+note right of Confirmado
+  Estados finais: qualquer outra operação
+  (confirmar, cancelar, expirar) lança
+  TransicaoInvalidaError.
+  Ex.: Confirmado não volta a Solicitado.
+end note
+@enduml

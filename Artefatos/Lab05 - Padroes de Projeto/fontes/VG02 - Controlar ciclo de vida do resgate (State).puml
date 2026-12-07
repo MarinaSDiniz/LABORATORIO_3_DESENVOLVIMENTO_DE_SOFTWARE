@@ -1,0 +1,66 @@
+@startuml VG02_Controlar_ciclo_de_vida_do_resgate
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #333333
+skinparam ArrowColor #333333
+title Diagrama de Visão Geral - Controle do ciclo de vida dos resgates
+
+|Aluno|
+start
+:Escolher vantagem e solicitar resgate;
+|AlunoPortalController|
+:POST /api/portal/resgates;
+|TransacaoDAO|
+if (saldo suficiente e vantagem ativa?) then (não)
+  :Lançar ErroNegocio;
+  |Aluno|
+  :Ver mensagem de erro;
+  stop
+else (sim)
+  |TransacaoDAO|
+  :Debitar moedas e criar Resgate;
+endif
+|Resgate (contexto)|
+:estado = EstadoSolicitado;
+:emitirCupom() -> delega ao estado;
+if (documento emitido?) then (não)
+  :EstadoSolicitado.cancelar()\n-> estado = Cancelado, estorna moedas;
+  |Aluno|
+  stop
+else (sim)
+  |Resgate (contexto)|
+  :estado = EstadoAguardandoUtilizacao;
+endif
+|EmailService|
+:Enviar cupom ao aluno e aviso à empresa;
+|Resgate (contexto)|
+switch (próximo evento?)
+case (empresa valida código)
+  |Empresa Parceira|
+  :Informar código do cupom;
+  |Resgate (contexto)|
+  :estado.confirmar();
+  if (prazo vigente e empresa correta?) then (sim)
+    :estado = EstadoConfirmado;
+  else (não)
+    :TransicaoInvalidaError;
+  endif
+case (aluno/empresa cancela)
+  :estado.cancelar();
+  :estado = EstadoCancelado\n(estorna moedas);
+case (prazo vence)
+  |Rotina de expiração|
+  :verificarExpiracao() periódica;
+  |Resgate (contexto)|
+  :estado.expirar();
+  :estado = EstadoExpirado;
+case (evento em estado final)
+  :Estado final rejeita a operação\n(TransicaoInvalidaError);
+endswitch
+|EmailService|
+:Notificar aluno sobre o novo estado;
+|Aluno|
+:Consultar situação no extrato;
+stop
+@enduml

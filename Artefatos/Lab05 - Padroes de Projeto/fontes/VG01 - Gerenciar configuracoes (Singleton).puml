@@ -1,0 +1,57 @@
+@startuml VG01_Gerenciar_configuracoes
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #333333
+skinparam ArrowColor #333333
+title Diagrama de Visão Geral - Gerenciamento centralizado das configurações
+
+|Administrador|
+start
+:Acessar painel de configurações;
+|ConfiguracaoController|
+:GET /api/configuracoes;
+|ConfiguracaoSistema (Singleton)|
+:getInstancia();
+if (instância já existe?) then (não)
+  :Carregar valores do banco\n(ou valores padrão);
+else (sim)
+endif
+:Retornar valores atuais;
+|Administrador|
+:Visualizar e editar valores\n(crédito semestral, validade do cupom,\nlimite de benefício, envio mínimo);
+:Salvar alterações;
+|ConfiguracaoController|
+:PUT /api/configuracoes;
+if (usuário é ADMIN?) then (não)
+  :Responder 403 Acesso negado;
+  |Administrador|
+  stop
+else (sim)
+  |ConfiguracaoController|
+endif
+|ConfiguracaoSistema (Singleton)|
+:atualizar(chave, valor);
+if (valor válido?) then (não)
+  :Manter valor anterior;
+  |ConfiguracaoController|
+  :Responder 400 com mensagem;
+  |Administrador|
+  stop
+else (sim)
+  |ConfiguracaoSistema (Singleton)|
+  :Persistir no banco e\natualizar cache em memória;
+endif
+|Módulos consumidores|
+fork
+  :ProfessorDAO usa\ncreditoSemestralProfessor;
+fork again
+  :DocumentoFactory usa\nvalidadeCupomDias;
+fork again
+  :TransacaoDAO usa\nvalorMinimoEnvio e\npercentualMaximoBeneficio;
+end fork
+note right: todos leem a MESMA instância,\nportanto enxergam o novo valor
+|Administrador|
+:Receber confirmação;
+stop
+@enduml

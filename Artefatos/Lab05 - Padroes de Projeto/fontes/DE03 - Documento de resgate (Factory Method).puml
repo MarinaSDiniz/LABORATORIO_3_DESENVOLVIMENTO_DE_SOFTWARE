@@ -1,0 +1,34 @@
+@startuml DE03_Documento_de_resgate
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam StateBackgroundColor #FFFDE7
+skinparam StateBorderColor #333333
+skinparam ArrowColor #333333
+title Diagrama de Estados - DocumentoResgate (Factory Method)
+
+[*] --> EmCriacao : DocumentoFactory.para(vantagem.categoria)\n.emitir(resgate)
+
+state EmCriacao {
+  [*] --> CodigoGerado : gerarCodigo()\n/ "ME-XXXXXXXX" único
+  CodigoGerado --> Preenchido : preencher()\n/ dados específicos do tipo
+  note right of Preenchido
+    CupomRestaurante: % ou valor do desconto, estabelecimento
+    ComprovanteMensalidade: valor do benefício, matrícula/CPF do aluno
+    VoucherProduto: produto, local e instruções de retirada
+  end note
+}
+
+EmCriacao --> Falhou : [categoria desconhecida\nou erro ao gerar código]
+Falhou : entry / registrar erro
+Falhou --> [*] : resgate é cancelado
+
+EmCriacao --> Emitido : validar() [campos obrigatórios presentes]
+Emitido : entry / associar código ao resgate
+Emitido --> Enviado : enviarPorEmail()\n/ renderizar HTML do tipo concreto
+Enviado --> Enviado : reenviar() [solicitado pelo aluno]
+Enviado --> Utilizado : resgate confirmado pela empresa
+Enviado --> Invalidado : resgate cancelado ou expirado
+
+Utilizado --> [*]
+Invalidado --> [*]
+@enduml
