@@ -385,17 +385,37 @@ function itemEnvio(t) {
     <span class="valor-out">−${fmtNum(t.valor)}</span></div>`;
 }
 
+const CATEGORIAS_VANTAGEM = {
+  PRODUTO: { rotulo: 'Produto (voucher de retirada)', campos: [] },
+  RESTAURANTE: { rotulo: 'Restaurante (cupom de desconto)', campos: ['percentual', 'valor'] },
+  MENSALIDADE: { rotulo: 'Mensalidade (comprovante de benefício)', campos: ['valor'] }
+};
+
+const numeroOuNulo = (campo) => (campo.closest('label').classList.contains('hidden') || campo.value === '' ? null : Number(campo.value));
+
 function modalVantagem(v, aoSalvar) {
+  const categoriaAtual = v?.categoria || 'PRODUTO';
   abrirModal(v ? 'Editar vantagem' : 'Nova vantagem', `
     <form id="form-vantagem" class="form-card">
       <label>Nome<input id="v-nome" required value="${esc(v?.nome)}"></label>
       <label>Descrição<textarea id="v-descricao" required>${esc(v?.descricao)}</textarea></label>
       <label>Custo em moedas<input id="v-custo" type="number" min="1" step="1" required value="${v?.custo_moedas ?? ''}"></label>
+      <label>Categoria<select id="v-categoria">${Object.entries(CATEGORIAS_VANTAGEM).map(([valor, c]) =>
+        `<option value="${valor}" ${valor === categoriaAtual ? 'selected' : ''}>${c.rotulo}</option>`).join('')}</select></label>
+      <label data-campo="percentual">Percentual de desconto (%)<input id="v-percentual" type="number" min="1" max="100" step="1" value="${v?.percentual_desconto ?? ''}"></label>
+      <label data-campo="valor">Valor do benefício (R$)<input id="v-valor" type="number" min="0.01" step="0.01" value="${v?.valor_beneficio ?? ''}"></label>
       <label>Foto do produto<input id="v-foto-arquivo" type="file" accept="image/*"></label>
       <label>…ou URL da imagem<input id="v-foto-url" type="url" placeholder="https://..." value="${v && !v.foto.startsWith('data:') ? esc(v.foto) : ''}"></label>
       <img id="v-preview" class="preview-foto ${v ? '' : 'hidden'}" src="${esc(v?.foto || '')}" alt="Pré-visualização">
       <button class="btn btn-primary" id="btn-salvar-vantagem" type="submit">${v ? 'Salvar alterações' : 'Cadastrar vantagem'}</button>
     </form>`);
+  const exibirCamposDaCategoria = () => {
+    const { campos } = CATEGORIAS_VANTAGEM[$('#v-categoria').value];
+    document.querySelectorAll('#form-vantagem [data-campo]').forEach(label =>
+      label.classList.toggle('hidden', !campos.includes(label.dataset.campo)));
+  };
+  $('#v-categoria').addEventListener('change', exibirCamposDaCategoria);
+  exibirCamposDaCategoria();
   let foto = v?.foto || '';
   const preview = $('#v-preview');
   $('#v-foto-arquivo').addEventListener('change', async (e) => {
@@ -408,7 +428,8 @@ function modalVantagem(v, aoSalvar) {
     e.preventDefault();
     comBotao($('#btn-salvar-vantagem'), async () => {
       if (!foto) throw new Error('Adicione uma foto do produto.');
-      const body = { nome: $('#v-nome').value, descricao: $('#v-descricao').value, custo_moedas: Number($('#v-custo').value), foto };
+      const body = { nome: $('#v-nome').value, descricao: $('#v-descricao').value, custo_moedas: Number($('#v-custo').value), foto,
+        categoria: $('#v-categoria').value, percentual_desconto: numeroOuNulo($('#v-percentual')), valor_beneficio: numeroOuNulo($('#v-valor')) };
       await api(v ? `/vantagens/${v.id_vantagem}` : '/vantagens', { method: v ? 'PUT' : 'POST', body });
       toast(v ? 'Vantagem atualizada!' : 'Vantagem cadastrada!');
       fecharModal();
